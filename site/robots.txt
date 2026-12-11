@@ -1,3 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /trimite.php
+
 Sitemap: https://nuratadigitalizarea.ro/sitemap.xml
