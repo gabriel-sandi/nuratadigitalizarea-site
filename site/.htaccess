@@ -11,6 +11,10 @@ RewriteCond %{HTTPS} !=on [OR]
 RewriteCond %{HTTP_HOST} ^www\. [NC]
 RewriteRule ^ https://nuratadigitalizarea.ro%{REQUEST_URI} [L,R=301]
 
+# /index.html -> / (o singură adresă pentru prima pagină, fără conținut duplicat în Google)
+RewriteCond %{THE_REQUEST} \s/index\.html[\s?] [NC]
+RewriteRule ^index\.html$ https://nuratadigitalizarea.ro/ [L,R=301]
+
 <IfModule mod_headers.c>
   Header set X-Content-Type-Options "nosniff"
   Header set Referrer-Policy "strict-origin-when-cross-origin"
@@ -21,4 +25,19 @@ RewriteRule ^ https://nuratadigitalizarea.ro%{REQUEST_URI} [L,R=301]
   ExpiresByType text/css "access plus 7 days"
   ExpiresByType application/javascript "access plus 7 days"
   ExpiresByType font/woff2 "access plus 1 year"
+  ExpiresByType image/webp "access plus 30 days"
+  ExpiresByType image/png "access plus 30 days"
+  ExpiresByType image/svg+xml "access plus 30 days"
+</IfModule>
+
+# Compresie gzip: pagini mai rapide (Core Web Vitals)
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml application/xml application/javascript application/json image/svg+xml
+</IfModule>
+
+# Formularul de trimitere nu se indexează
+<IfModule mod_headers.c>
+  <Files "trimite.php">
+    Header set X-Robots-Tag "noindex, nofollow"
+  </Files>
 </IfModule>
