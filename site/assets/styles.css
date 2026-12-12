@@ -643,3 +643,19 @@ details.more .chain { margin-bottom: 0; }
 }
 .tp-soon { font-size: .9rem; color: var(--muted); border-left: 3px solid var(--teal); padding-left: 12px; margin-top: 18px; }
 .tp-case .flow { margin: 14px 0; }
+
+/* Ghiduri (articole) */
+.guide-meta { color: var(--muted); font-size: .92rem; margin-top: 14px; }
+.guide-meta a { color: inherit; }
+.guide .answer { font-size: 1.08rem; background: var(--accent-soft); border-radius: 14px; padding: 18px 22px; }
+.guide .toc { border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px; margin: 28px 0; }
+.guide .toc-h { font-weight: 600; margin-bottom: 6px; }
+.guide .toc ol { margin: 0; padding-left: 1.2em; }
+.guide .toc li { margin-bottom: .2em; }
+.guide h2 { scroll-margin-top: 90px; }
+.guide h3 { font-size: 1.15rem; margin-top: 1.4em; }
+.guide .steps-list li, .guide .usecases li { margin-bottom: .7em; }
+.guide-card { display: block; text-decoration: none; color: inherit; }
+.guide-card .h3 { font-size: 1.3rem; margin-bottom: 8px; }
+.guide-card:hover { border-color: var(--accent); }
+.guide-next { color: var(--muted); margin-top: 24px; }
