@@ -117,7 +117,13 @@ jobs:
           R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
         run: |
-          endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          # Bucket creat în jurisdicția UE (date personale, GDPR): endpoint-ul are .eu.
+          # Pentru un bucket fără jurisdicție: variabila R2_JURISDICTION = none.
+          if [ "${R2_JURISDICTION:-eu}" = "none" ]; then
+            endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          else
+            endpoint="https://$R2_ACCOUNT_ID.${R2_JURISDICTION:-eu}.r2.cloudflarestorage.com"
+          fi
           aws s3 cp "$ARHIVA" "s3://$R2_BUCKET/moodle/$ARHIVA" --endpoint-url "$endpoint" --only-show-errors
           aws s3 ls "s3://$R2_BUCKET/moodle/" --endpoint-url "$endpoint" | tail -n 13
           echo "### Copie urcată: moodle/$ARHIVA" >> "$GITHUB_STEP_SUMMARY"

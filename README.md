@@ -57,7 +57,7 @@ Fără aceste variabile, publicarea merge ca înainte, cu contul principal.
    `academie/config.php`. Folosește `mysqldump` dacă e permis, altfel exportă din PHP.
 2. **Lunar** (workflow „Copie Moodle în R2”, pe 2 ale lunii + manual): ia cea mai nouă copie,
    verifică (max. 10 zile, sha256, ≥100 tabele), o pune în `.7z` criptat AES-256 și o urcă în R2
-   la `moodle/`. Regula de ciclu de viață din bucket șterge fișierele mai vechi de 400 de zile.
+   la `moodle/` (bucket `nrd-backup-moodle`, jurisdicție UE). Regula de ciclu de viață din bucket șterge fișierele mai vechi de 400 de zile.
 3. Secrete: `BACKUP_PASSWORD` (parola arhivei, păstrată și în managerul de parole),
    `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Variabile: `R2_ACCOUNT_ID`, `R2_BUCKET`.
 4. **Restaurare:** descarcă `.7z` din R2 → deschide cu Keka/7-Zip cu parola → importă `.sql.gz`
