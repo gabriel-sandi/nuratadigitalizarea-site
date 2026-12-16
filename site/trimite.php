@@ -36,14 +36,22 @@ if (!is_dir($dataDir)) { @mkdir($dataDir, 0700, true); }
 // --- Citim corpul cererii păstrând câmpurile repetate (ex. „zone” bifate de mai multe ori)
 $raw = file_get_contents('php://input') ?: '';
 if (strlen($raw) > 50000) { respond(413, ['ok' => false, 'error' => 'size']); }
+// Limite pe server (nu ne bazăm pe browser): nume de câmp simple, cel mult 60 de câmpuri,
+// lungime maximă pe câmp. Câmpurile lungi permise sunt doar mesajul și scorurile.
+$maxLen = ['mesaj' => 5000, 'scor_dimensiuni' => 1000];
 $fields = [];
+$n = 0;
 foreach (explode('&', $raw) as $pair) {
     if ($pair === '') continue;
+    if (++$n > 60) { respond(422, ['ok' => false, 'error' => 'fields']); }
     $kv = explode('=', $pair, 2);
     $k = urldecode($kv[0]);
     $v = isset($kv[1]) ? urldecode($kv[1]) : '';
     $k = preg_replace('/\[\]$/', '', $k);
-    $v = trim(str_replace("\0", '', $v));
+    if (!preg_match('/^[a-z0-9_-]{1,40}$/', $k)) { respond(422, ['ok' => false, 'error' => 'fields']); }
+    if (!mb_check_encoding($v, 'UTF-8')) { respond(422, ['ok' => false, 'error' => 'encoding']); }
+    $v = trim(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $v));
+    if (mb_strlen($v) > ($maxLen[$k] ?? 300)) { respond(422, ['ok' => false, 'error' => 'too_long', 'fields' => [$k]]); }
     if (isset($fields[$k])) {
         $fields[$k] = (array)$fields[$k];
         $fields[$k][] = $v;
@@ -110,6 +118,12 @@ $subject = $forms[$formName] . ': ' . mb_substr($get('nume'), 0, 60) . ' (' . mb
 // --- 1) Salvăm o copie pe server (ca să nu se piardă nimic, chiar dacă e-mailul eșuează)
 $record = ['data' => date('c'), 'formular' => $formName, 'campuri' => $fields];
 @file_put_contents($dataDir . '/mesaje-' . date('Y-m') . '.jsonl', json_encode($record, JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
+
+// --- Păstrăm copiile cel mult 24 de luni (cum scrie în politica de confidențialitate)
+$limita = date('Y-m', strtotime('first day of -24 months'));
+foreach (glob($dataDir . '/mesaje-*.jsonl') ?: [] as $f) {
+    if (preg_match('/mesaje-(\d{4}-\d{2})\.jsonl$/', $f, $m) && $m[1] < $limita) @unlink($f);
+}
 
 // --- 2) Trimitem e-mailul prin SMTP (Proton)
 require_once __DIR__ . '/../private/smtp.php';

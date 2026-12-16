@@ -1,0 +1,71 @@
+name: Securitate academie (.htaccess)
+
+# Se pornește DOAR manual: Actions → Securitate academie (.htaccess) → Run workflow.
+# Înlocuiește public_html/nuratadigitalizarea.ro/academie/.htaccess cu academie-config/.htaccess
+# (aceleași setări PHP pentru Moodle + redirect https + HSTS).
+# Vechiul fișier se păstrează ca academie/.htaccess.bak-AAAAMMZZ-HHMM.
+# Nu atinge nimic altceva din Moodle.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-hetzner
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Folderul domeniului, văzut de contul FTP. Contul principal: public_html/nuratadigitalizarea.ro.
+  # Contul FTP dedicat (limitat la acest folder): variabila DEPLOY_BASE = . (punct).
+  REMOTE_BASE: ${{ vars.DEPLOY_BASE || 'public_html/nuratadigitalizarea.ro' }}
+
+jobs:
+  academie:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Instalez lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Urc .htaccess (cu copie a celui vechi)
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          DEPLOY_PROTOCOL: ${{ vars.DEPLOY_PROTOCOL }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT }}
+        run: |
+          proto="${DEPLOY_PROTOCOL:-sftp}"
+          if [ "$proto" = "ftps" ]; then url="ftp://$FTP_HOST:${DEPLOY_PORT:-21}"; else url="sftp://$FTP_HOST:${DEPLOY_PORT:-22}"; fi
+          stamp=$(date -u +%Y%m%d-%H%M)
+          export LFTP_PASSWORD="$FTP_PASSWORD"
+          # Oprire de siguranță: Moodle trebuie să fie instalat și să aibă adresa cu https,
+          # altfel redirectul ar crea o buclă. (config.php nu se afișează în jurnal și se șterge imediat.)
+          lftp -c "set sftp:auto-confirm yes; set ftp:ssl-force true; set ssl:verify-certificate yes; open --env-password -u \"$FTP_USER\" $url; get $REMOTE_BASE/academie/config.php -o $RUNNER_TEMP/cfg.php"
+          if ! grep -qE "wwwroot[[:space:]]*=[[:space:]]*'https://academie\.nuratadigitalizarea\.ro'" "$RUNNER_TEMP/cfg.php"; then
+            rm -f "$RUNNER_TEMP/cfg.php"
+            echo "::error::În academie/config.php adresa (wwwroot) nu este https://academie.nuratadigitalizarea.ro. Nu schimb nimic."
+            exit 1
+          fi
+          rm -f "$RUNNER_TEMP/cfg.php"
+          cat > "$RUNNER_TEMP/academie.lftp" <<LFTP
+          set cmd:fail-exit yes
+          set net:max-retries 2
+          set net:timeout 30
+          set sftp:auto-confirm yes
+          set ftp:ssl-force true
+          set ssl:verify-certificate yes
+          set ftp:ssl-protect-data true
+          open --env-password -u "$FTP_USER" $url
+          cd $REMOTE_BASE/academie
+          get .htaccess -o $RUNNER_TEMP/htaccess-vechi
+          put $RUNNER_TEMP/htaccess-vechi -o .htaccess.bak-$stamp
+          put academie-config/.htaccess -o .htaccess
+          bye
+          LFTP
+          lftp -f "$RUNNER_TEMP/academie.lftp"
+          echo "Gata. Copia veche: academie/.htaccess.bak-$stamp"
+          echo "Verificați https://academie.nuratadigitalizarea.ro (trebuie să se deschidă normal)."
