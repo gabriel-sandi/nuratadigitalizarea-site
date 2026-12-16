@@ -61,7 +61,8 @@ Fără aceste variabile, publicarea merge ca înainte, cu contul principal.
 2. **Lunar** (workflow „Copie Moodle în R2”, pe 2 ale lunii + manual): ia cea mai nouă copie,
    verifică (max. 10 zile, sha256, ≥100 tabele), o pune în `.7z` criptat AES-256 și o urcă în R2
    la `moodle/` (bucket `nrd-backup-moodle`, jurisdicție UE). Regula de ciclu de viață din bucket șterge fișierele mai vechi de 400 de zile.
-3. Secrete: `BACKUP_PASSWORD` (parola arhivei, păstrată și în managerul de parole),
-   `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Variabile: `R2_ACCOUNT_ID`, `R2_BUCKET`.
-4. **Restaurare:** descarcă `.7z` din R2 → deschide cu Keka/7-Zip cu parola → importă `.sql.gz`
+3. Secrete necesare: doar `R2_ACCESS_KEY_ID` și `R2_SECRET_ACCESS_KEY` (cheia R2 `backup-moodle-github`,
+   limitată la bucketul `nrd-backup-moodle`). Opțional `BACKUP_PASSWORD` (min. 16 caractere): atunci
+   copia urcă într-un `.7z` criptat. Contul, bucketul și jurisdicția (UE) sunt scrise în workflow.
+4. **Restaurare:** descarcă fișierul din R2 (dacă e `.7z`, deschide-l cu Keka/7-Zip și parola) → importă `.sql.gz`
    în phpMyAdmin (sau `zcat fișier.sql.gz | mysql baza`).

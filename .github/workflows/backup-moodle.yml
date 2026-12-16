@@ -3,9 +3,10 @@ name: Copie Moodle în R2
 # Lunar (pe 2 ale lunii) și manual: Actions → Copie Moodle în R2 → Run workflow.
 # 1. Ia cea mai nouă copie făcută de Cronjob-ul de pe server (private/backup/moodle-*.sql.gz).
 # 2. Verifică: e recentă (max. 10 zile), e întreagă (sha256 + gzip), are tabele.
-# 3. O pune într-o arhivă .7z criptată AES-256 cu parola din secretul BACKUP_PASSWORD
-#    (se deschide cu Keka / 7-Zip, cu aceeași parolă).
-# 4. O urcă în Cloudflare R2 (bucket privat). Ștergerea după 13 luni o face regula din R2.
+# 3. Opțional: dacă există secretul BACKUP_PASSWORD, o pune într-o arhivă .7z criptată AES-256
+#    (se deschide cu Keka / 7-Zip). Fără el urcă fișierul .sql.gz ca atare: bucketul e privat,
+#    în UE, criptat de Cloudflare, iar cheia are acces doar la acest bucket.
+# 4. O urcă în Cloudflare R2. Ștergerea după 13 luni o face regula din R2.
 # Dacă un pas eșuează, GitHub trimite e-mail.
 
 on:
@@ -22,6 +23,9 @@ permissions:
 
 env:
   REMOTE_BASE: ${{ vars.DEPLOY_BASE || 'public_html/nuratadigitalizarea.ro' }}
+  R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID || 'f229c9cc6701fab826fc54b3b0edd929' }}
+  R2_BUCKET: ${{ vars.R2_BUCKET || 'nrd-backup-moodle' }}
+  R2_JURISDICTION: ${{ vars.R2_JURISDICTION || 'eu' }}
 
 jobs:
   backup:
@@ -36,18 +40,16 @@ jobs:
           BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
-          R2_BUCKET: ${{ vars.R2_BUCKET }}
         run: |
           missing=""
-          for v in FTP_HOST FTP_USER FTP_PASSWORD BACKUP_PASSWORD R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_ACCOUNT_ID R2_BUCKET; do
+          for v in FTP_HOST FTP_USER FTP_PASSWORD R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
             [ -n "${!v}" ] || missing="$missing $v"
           done
           if [ -n "$missing" ]; then
             echo "::error::Lipsesc:$missing (Settings > Secrets and variables > Actions)"
             exit 1
           fi
-          if [ "${#BACKUP_PASSWORD}" -lt 16 ]; then
+          if [ -n "$BACKUP_PASSWORD" ] && [ "${#BACKUP_PASSWORD}" -lt 16 ]; then
             echo "::error::BACKUP_PASSWORD trebuie să aibă cel puțin 16 caractere."
             exit 1
           fi
@@ -97,11 +99,16 @@ jobs:
             exit 1
           fi
 
-      - name: Criptez (7z AES-256)
+      - name: Criptez (7z AES-256), dacă există BACKUP_PASSWORD
         working-directory: ${{ runner.temp }}/b
         env:
           BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
         run: |
+          if [ -z "$BACKUP_PASSWORD" ]; then
+            echo "Fără BACKUP_PASSWORD: urc fișierul .sql.gz ca atare (bucket privat, UE)."
+            echo "ARHIVA=$LATEST" >> "$GITHUB_ENV"
+            exit 0
+          fi
           out="${LATEST%.sql.gz}.7z"
           7z a -t7z -mhe=on -mx=0 -p"$BACKUP_PASSWORD" "$out" "$LATEST" "$LATEST.sha256" >/dev/null
           7z t -p"$BACKUP_PASSWORD" "$out" >/dev/null
@@ -114,9 +121,6 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
-          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
-          R2_BUCKET: ${{ vars.R2_BUCKET }}
-          R2_JURISDICTION: ${{ vars.R2_JURISDICTION }}
         run: |
           # Bucket creat în jurisdicția UE (date personale, GDPR): endpoint-ul are .eu.
           # Pentru un bucket fără jurisdicție: variabila R2_JURISDICTION = none.
