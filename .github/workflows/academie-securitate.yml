@@ -17,7 +17,9 @@ permissions:
   contents: read
 
 env:
-  REMOTE_BASE: public_html/nuratadigitalizarea.ro
+  # Folderul domeniului, văzut de contul FTP. Contul principal: public_html/nuratadigitalizarea.ro.
+  # Contul FTP dedicat (limitat la acest folder): variabila DEPLOY_BASE = . (punct).
+  REMOTE_BASE: ${{ vars.DEPLOY_BASE || 'public_html/nuratadigitalizarea.ro' }}
 
 jobs:
   academie:
@@ -42,7 +44,7 @@ jobs:
           export LFTP_PASSWORD="$FTP_PASSWORD"
           # Oprire de siguranță: Moodle trebuie să fie instalat și să aibă adresa cu https,
           # altfel redirectul ar crea o buclă. (config.php nu se afișează în jurnal și se șterge imediat.)
-          lftp -c "set sftp:auto-confirm yes; set ftp:ssl-force true; open --env-password -u \"$FTP_USER\" $url; get $REMOTE_BASE/academie/config.php -o $RUNNER_TEMP/cfg.php"
+          lftp -c "set sftp:auto-confirm yes; set ftp:ssl-force true; set ssl:verify-certificate yes; open --env-password -u \"$FTP_USER\" $url; get $REMOTE_BASE/academie/config.php -o $RUNNER_TEMP/cfg.php"
           if ! grep -qE "wwwroot[[:space:]]*=[[:space:]]*'https://academie\.nuratadigitalizarea\.ro'" "$RUNNER_TEMP/cfg.php"; then
             rm -f "$RUNNER_TEMP/cfg.php"
             echo "::error::În academie/config.php adresa (wwwroot) nu este https://academie.nuratadigitalizarea.ro. Nu schimb nimic."
@@ -55,6 +57,7 @@ jobs:
           set net:timeout 30
           set sftp:auto-confirm yes
           set ftp:ssl-force true
+          set ssl:verify-certificate yes
           set ftp:ssl-protect-data true
           open --env-password -u "$FTP_USER" $url
           cd $REMOTE_BASE/academie

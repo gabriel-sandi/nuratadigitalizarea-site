@@ -16,7 +16,9 @@ permissions:
   contents: read
 
 env:
-  REMOTE_BASE: public_html/nuratadigitalizarea.ro
+  # Folderul domeniului, văzut de contul FTP. Contul principal: public_html/nuratadigitalizarea.ro.
+  # Contul FTP dedicat (limitat la acest folder): variabila DEPLOY_BASE = . (punct).
+  REMOTE_BASE: ${{ vars.DEPLOY_BASE || 'public_html/nuratadigitalizarea.ro' }}
   MOODLE_URL: https://download.moodle.org/download.php/direct/stable405/moodle-latest-405.tgz
 
 jobs:
@@ -44,7 +46,7 @@ jobs:
         run: |
           proto="${DEPLOY_PROTOCOL:-sftp}"
           if [ "$proto" = "ftps" ]; then url="ftp://$FTP_HOST:${DEPLOY_PORT:-21}"; else url="sftp://$FTP_HOST:${DEPLOY_PORT:-22}"; fi
-          common="set net:max-retries 3; set net:timeout 30; set sftp:auto-confirm yes; set ftp:ssl-force true; set ftp:ssl-protect-data true; open --env-password -u \"$FTP_USER\" $url"
+          common="set net:max-retries 3; set net:timeout 30; set sftp:auto-confirm yes; set ftp:ssl-force true; set ssl:verify-certificate yes; set ftp:ssl-protect-data true; open --env-password -u \"$FTP_USER\" $url"
           export LFTP_PASSWORD="$FTP_PASSWORD"
           # Oprire de siguranță: dacă Moodle e deja instalat, nu suprascriem nimic.
           if lftp -c "$common; cd $REMOTE_BASE/academie; cls config.php" >/dev/null 2>&1; then

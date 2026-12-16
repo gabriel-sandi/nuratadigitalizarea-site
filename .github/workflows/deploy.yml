@@ -16,7 +16,9 @@ env:
   # Singurele foldere de pe server în care scrie publicarea.
   # Nimic din afara public_html/nuratadigitalizarea.ro/ nu este atins.
   # (site = document root, private = setări și mesaje, inaccesibil din browser)
-  REMOTE_BASE: public_html/nuratadigitalizarea.ro
+  # Folderul domeniului, văzut de contul FTP. Contul principal: public_html/nuratadigitalizarea.ro.
+  # Contul FTP dedicat (limitat la acest folder): variabila DEPLOY_BASE = . (punct).
+  REMOTE_BASE: ${{ vars.DEPLOY_BASE || 'public_html/nuratadigitalizarea.ro' }}
 
 jobs:
   deploy:
@@ -84,6 +86,7 @@ jobs:
           set net:timeout 30
           set sftp:auto-confirm yes
           set ftp:ssl-force true
+          set ssl:verify-certificate yes
           set ftp:ssl-protect-data true
           open --env-password -u "$FTP_USER" $url
           # Intru în folderul domeniului; dacă lipsește oricare folder, publicarea se oprește.

@@ -41,3 +41,10 @@ Fișierele Moodle se urcă o singură dată, manual: **Actions → Instalare Moo
 - `trimite.php` limitează numele și lungimea câmpurilor și șterge copiile mesajelor mai vechi de 24 de luni.
 - `academie-config/.htaccess` se urcă pe Moodle DOAR manual: Actions → **Securitate academie (.htaccess)** → Run workflow.
   Vechiul fișier rămâne pe server ca `academie/.htaccess.bak-<data>`.
+
+### Cont FTP dedicat
+
+Publicarea poate folosi contul FTP suplimentar, limitat la `public_html/nuratadigitalizarea.ro`.
+În Settings → Secrets and variables → Actions: secretele `FTP_USER` / `FTP_PASSWORD` = contul dedicat,
+variabilele `DEPLOY_BASE` = `.` și `DEPLOY_PROTOCOL` = `ftps` (certificatul serverului e verificat).
+Fără aceste variabile, publicarea merge ca înainte, cu contul principal.
