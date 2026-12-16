@@ -22,9 +22,10 @@ RewriteRule ^index\.html$ https://nuratadigitalizarea.ro/ [L,R=301]
   Header always unset X-Powered-By
   Header unset X-Powered-By
 
-  # HSTS: browserul folosește doar https pentru acest domeniu, 1 an (doar pe răspunsurile https).
+  # HSTS: browserul folosește doar https pentru acest domeniu, 1 an. Pe http browserele îl ignoră (standard),
+  # iar la Hetzner condiția %{HTTPS} nu e văzută de mod_headers, deci headerul se trimite mereu.
   # Fără includeSubDomains și fără preload deocamdată: le adăugăm după ce academie e verificat.
-  Header always set Strict-Transport-Security "max-age=31536000" "expr=%{HTTPS} == 'on'"
+  Header always set Strict-Transport-Security "max-age=31536000"
 
   # CSP: pagina poate încărca doar resurse de pe propriul domeniu.
   # Hash-ul sha256 permite scriptul mic din <head> care aplică modul zi/noapte.
