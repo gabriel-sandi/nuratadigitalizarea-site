@@ -32,3 +32,12 @@ Variabile opționale (tab-ul **Variables**): `DEPLOY_PROTOCOL` = `sftp` (implici
 `academie.nuratadigitalizarea.ro` → `public_html/nuratadigitalizarea.ro/academie` (Moodle 4.5 LTS), date în `public_html/nuratadigitalizarea.ro/moodledata` (în afara oricărui document root).
 
 Fișierele Moodle se urcă o singură dată, manual: **Actions → Instalare Moodle (academie) → Run workflow** (`.github/workflows/moodle.yml`). Workflow-ul nu șterge nimic și se oprește dacă `academie/config.php` există deja. Moodle nu este în repo; actualizările se fac din Moodle sau cu o versiune nouă a workflow-ului.
+
+## Securitate (dec 2026)
+
+- `site/.htaccess` trimite headerele HSTS, CSP, Permissions-Policy și celelalte. CSP permite un singur script inline,
+  cel din `<head>` care aplică modul zi/noapte, prin hash-ul lui `sha256`. Dacă schimbați acel script, recalculați hash-ul:
+  `printf "%s" "<conținutul scriptului>" | openssl dgst -sha256 -binary | base64`.
+- `trimite.php` limitează numele și lungimea câmpurilor și șterge copiile mesajelor mai vechi de 24 de luni.
+- `academie-config/.htaccess` se urcă pe Moodle DOAR manual: Actions → **Securitate academie (.htaccess)** → Run workflow.
+  Vechiul fișier rămâne pe server ca `academie/.htaccess.bak-<data>`.
