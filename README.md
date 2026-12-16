@@ -51,14 +51,18 @@ Fără aceste variabile, publicarea merge ca înainte, cu contul principal.
 
 ## Copie automată a bazei Moodle (Cloudflare R2)
 
-1. **Pe server** (`private/backup-moodle.php`, Cronjob konsoleH săptămânal, PHP 8.2):
-   exportă baza Moodle în `private/backup/moodle-AAAAMMZZ-HHMMSS.sql.gz` (+ `.sha256`),
-   păstrează ultimele 3, scrie `private/backup/jurnal.txt`. Datele de conectare le citește din
-   `academie/config.php`. Folosește `mysqldump` dacă e permis, altfel exportă din PHP.
+1. **Pe server**: pachetul Hetzner permite **un singur Cronjob**, așa că cronul konsoleH rulează
+   `private/cron.php` la 5 minute (`/usr/bin/php82 /public_html/nuratadigitalizarea.ro/private/cron.php`).
+   Acesta face o dată pe zi, prima rulare după 03:00, copia bazei (`private/backup-moodle.php`) și
+   apoi, de fiecare dată, cronul Moodle (`academie/admin/cli/cron.php`). O copie eșuată nu oprește
+   cronul Moodle. Copiile: `private/backup/moodle-AAAAMMZZ-HHMMSS.sql.gz` (+ `.sha256`), ultimele 3,
+   jurnal în `private/backup/jurnal.txt`. Datele de conectare vin din `academie/config.php`.
+   Folosește `mysqldump` dacă e permis, altfel exportă din PHP.
 2. **Lunar** (workflow „Copie Moodle în R2”, pe 2 ale lunii + manual): ia cea mai nouă copie,
    verifică (max. 10 zile, sha256, ≥100 tabele), o pune în `.7z` criptat AES-256 și o urcă în R2
    la `moodle/` (bucket `nrd-backup-moodle`, jurisdicție UE). Regula de ciclu de viață din bucket șterge fișierele mai vechi de 400 de zile.
-3. Secrete: `BACKUP_PASSWORD` (parola arhivei, păstrată și în managerul de parole),
-   `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Variabile: `R2_ACCOUNT_ID`, `R2_BUCKET`.
-4. **Restaurare:** descarcă `.7z` din R2 → deschide cu Keka/7-Zip cu parola → importă `.sql.gz`
+3. Secrete necesare: doar `R2_ACCESS_KEY_ID` și `R2_SECRET_ACCESS_KEY` (cheia R2 `backup-moodle-github`,
+   limitată la bucketul `nrd-backup-moodle`). Opțional `BACKUP_PASSWORD` (min. 16 caractere): atunci
+   copia urcă într-un `.7z` criptat. Contul, bucketul și jurisdicția (UE) sunt scrise în workflow.
+4. **Restaurare:** descarcă fișierul din R2 (dacă e `.7z`, deschide-l cu Keka/7-Zip și parola) → importă `.sql.gz`
    în phpMyAdmin (sau `zcat fișier.sql.gz | mysql baza`).
