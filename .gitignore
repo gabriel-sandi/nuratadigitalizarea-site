@@ -1,4 +1,5 @@
 # Mesajele primite prin formulare stau doar pe server
 private/mesaje/
+private/backup/
 .DS_Store
 Thumbs.db

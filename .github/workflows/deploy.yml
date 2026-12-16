@@ -99,7 +99,7 @@ jobs:
           # DOAR în folderul site (excepție .well-known, folosit de SSL).
           mirror --reverse --delete --verbose --parallel=4 --exclude-glob .well-known/ site/ site/
           # Folderul private: doar adaug/actualizez, nu șterg nimic (aici stau mesajele primite).
-          mirror --reverse --verbose --exclude-glob mesaje/ private/ private/
+          mirror --reverse --verbose --exclude-glob mesaje/ --exclude-glob backup/ private/ private/
           bye
           LFTP
           LFTP_PASSWORD="$FTP_PASSWORD" lftp -f "$RUNNER_TEMP/deploy.lftp"

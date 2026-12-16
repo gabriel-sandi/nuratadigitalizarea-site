@@ -1,0 +1,123 @@
+name: Copie Moodle în R2
+
+# Lunar (pe 2 ale lunii) și manual: Actions → Copie Moodle în R2 → Run workflow.
+# 1. Ia cea mai nouă copie făcută de Cronjob-ul de pe server (private/backup/moodle-*.sql.gz).
+# 2. Verifică: e recentă (max. 10 zile), e întreagă (sha256 + gzip), are tabele.
+# 3. O pune într-o arhivă .7z criptată AES-256 cu parola din secretul BACKUP_PASSWORD
+#    (se deschide cu Keka / 7-Zip, cu aceeași parolă).
+# 4. O urcă în Cloudflare R2 (bucket privat). Ștergerea după 13 luni o face regula din R2.
+# Dacă un pas eșuează, GitHub trimite e-mail.
+
+on:
+  schedule:
+    - cron: '0 5 2 * *'
+  workflow_dispatch:
+
+concurrency:
+  group: backup-moodle
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REMOTE_BASE: ${{ vars.DEPLOY_BASE || 'public_html/nuratadigitalizarea.ro' }}
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Verific secretele
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+        run: |
+          missing=""
+          for v in FTP_HOST FTP_USER FTP_PASSWORD BACKUP_PASSWORD R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_ACCOUNT_ID R2_BUCKET; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Lipsesc:$missing (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          if [ "${#BACKUP_PASSWORD}" -lt 16 ]; then
+            echo "::error::BACKUP_PASSWORD trebuie să aibă cel puțin 16 caractere."
+            exit 1
+          fi
+
+      - name: Instalez lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp p7zip-full
+
+      - name: Descarc cea mai nouă copie de pe server
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          DEPLOY_PROTOCOL: ${{ vars.DEPLOY_PROTOCOL }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT }}
+        run: |
+          proto="${DEPLOY_PROTOCOL:-sftp}"
+          if [ "$proto" = "ftps" ]; then url="ftp://$FTP_HOST:${DEPLOY_PORT:-21}"; else url="sftp://$FTP_HOST:${DEPLOY_PORT:-22}"; fi
+          common="set net:max-retries 3; set net:timeout 30; set sftp:auto-confirm yes; set ftp:ssl-force true; set ssl:verify-certificate yes; set ftp:ssl-protect-data true; open --env-password -u \"$FTP_USER\" $url"
+          export LFTP_PASSWORD="$FTP_PASSWORD"
+          lftp -c "$common; cd $REMOTE_BASE/private/backup; cls -1 moodle-*.sql.gz" > "$RUNNER_TEMP/lista.txt" || true
+          latest=$(grep -E '^moodle-[0-9]{8}-[0-9]{6}\.sql\.gz$' "$RUNNER_TEMP/lista.txt" | sort | tail -n1)
+          if [ -z "$latest" ]; then
+            echo "::error::Nu există nicio copie în private/backup. Rulează Cronjob-ul din konsoleH?"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/b"
+          lftp -c "$common; cd $REMOTE_BASE/private/backup; get $latest -o $RUNNER_TEMP/b/$latest; get $latest.sha256 -o $RUNNER_TEMP/b/$latest.sha256"
+          echo "LATEST=$latest" >> "$GITHUB_ENV"
+
+      - name: Verific copia
+        working-directory: ${{ runner.temp }}/b
+        run: |
+          sha256sum -c "$LATEST.sha256"
+          gzip -t "$LATEST"
+          zi=$(echo "$LATEST" | sed -E 's/^moodle-([0-9]{8})-.*/\1/')
+          varsta=$(( ( $(date -u +%s) - $(date -u -d "$zi" +%s) ) / 86400 ))
+          echo "Copia are $varsta zile."
+          if [ "$varsta" -gt 10 ]; then
+            echo "::error::Cea mai nouă copie are $varsta zile. Cronjob-ul din konsoleH nu mai rulează?"
+            exit 1
+          fi
+          tabele=$(zcat "$LATEST" | grep -c '^CREATE TABLE' || true)
+          marime=$(stat -c %s "$LATEST")
+          echo "Tabele: $tabele, mărime: $marime octeți"
+          if [ "$tabele" -lt 100 ]; then
+            echo "::error::Copia are doar $tabele tabele (Moodle are ~490). Nu o urc."
+            exit 1
+          fi
+
+      - name: Criptez (7z AES-256)
+        working-directory: ${{ runner.temp }}/b
+        env:
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+        run: |
+          out="${LATEST%.sql.gz}.7z"
+          7z a -t7z -mhe=on -mx=0 -p"$BACKUP_PASSWORD" "$out" "$LATEST" "$LATEST.sha256" >/dev/null
+          7z t -p"$BACKUP_PASSWORD" "$out" >/dev/null
+          rm -f "$LATEST"
+          echo "ARHIVA=$out" >> "$GITHUB_ENV"
+
+      - name: Urc în Cloudflare R2
+        working-directory: ${{ runner.temp }}/b
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+        run: |
+          endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          aws s3 cp "$ARHIVA" "s3://$R2_BUCKET/moodle/$ARHIVA" --endpoint-url "$endpoint" --only-show-errors
+          aws s3 ls "s3://$R2_BUCKET/moodle/" --endpoint-url "$endpoint" | tail -n 13
+          echo "### Copie urcată: moodle/$ARHIVA" >> "$GITHUB_STEP_SUMMARY"
